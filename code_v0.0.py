@@ -1,0 +1,85 @@
+import time
+import storage
+import board
+import digitalio
+import busio
+from adafruit_lsm6ds.lsm6ds3trc import LSM6DS3TRC
+from adafruit_lsm6ds import AccelRange, Rate
+
+
+#CONSTANTS -- Edit here to change parameters
+SAMPLE_SIZE = 1000 #How many samples to take while onbat
+WINDOW_SIZE = 5 #How many samples to store
+AIR_THRESH = 4 #m/s this is the magnitude we're looking for to say "board is airborne"
+BATCH_SIZE = 100 #How many samples to log before writing to disk
+
+
+imu_pwr = digitalio.DigitalInOut(board.IMU_PWR) #create power object to target
+imu_pwr.direction = digitalio.Direction.OUTPUT #set it to OUTPUT
+led = digitalio.DigitalInOut(board.LED)
+led.direction = digitalio.Direction.OUTPUT
+
+def fs_writable(): #This function checks if the filesystem is readonly to avoid fs corruption
+    mount = storage.getmount('/')
+    return not mount.readonly
+
+def setup():
+    i_ts = time.monotonic_ns() // 1000000
+    imu_pwr.value = True #sensor is powered off by default
+    time.sleep(0.1) #Give it a beat to init
+    bus = busio.I2C(board.IMU_SCL, board.IMU_SDA) #Init the i2c bus
+    imu_sens = LSM6DS3TRC(bus) #Create an imu object that reads from the bus
+    imu_sens.accelerometer_range = AccelRange.RANGE_16G #Set range
+    imu_sens.accelerometer_data_rate = Rate.RATE_416_HZ #set read rate
+    return imu_sens, i_ts
+
+def blink(time_on, time_off, cycles):
+    x = 0
+    while x < cycles:
+        led.value = False
+        time.sleep(time_on)
+        led.value = True
+        time.sleep(time_off)
+        x += 1
+
+def get_sample(imu_sens, i_ts):
+    meas = imu_sens.acceleration #take a measurement
+    x, y, z = meas #unpack each x,y,z value
+    mag = ((x ** 2) + (y ** 2) + (z ** 2)) ** (1/2) #sqrt of x^2y^2z^2 gives us an acceleration magnitude
+    c_ts = time.monotonic_ns() #c_ts = current timestamp of the nth sample
+    timestamp = (c_ts // 1000000) - i_ts #subtract the (i_ts = initial timestamp) 
+    return mag, timestamp
+
+def append_rows(data):
+    with open('data.csv', 'a') as f:
+        f.write("".join(data))
+
+def main():
+    imu_sens, i_ts = setup()
+    time.sleep(1)
+    with open('data.csv', 'w') as f:
+        f.write('magnitude,timestamp,airborne\n')
+    window = []
+    #FLAGS
+    airborne = False
+    count = 0
+    data_csv = []
+    while count < SAMPLE_SIZE: #Our sample size is the loop end state
+        mag, timestamp = get_sample(imu_sens, i_ts) #Get a mag reading
+        window.append(mag) #track the last measurement
+        if len(window) > WINDOW_SIZE: #Track a window
+            del window[0] #Drop the oldest
+        airborne = max(window) < AIR_THRESH #The comparison lets us assign bool val in one line
+        led.value = not airborne #LED is active low so behaves opposite to airborne flag
+        data_csv.append(f'{mag},{timestamp},{int(airborne)}\n') #Add each datapoint to the temp list
+        if len(data_csv) >= BATCH_SIZE: #once every 100 measures write to csv
+            append_rows(data_csv)
+            data_csv.clear()
+        count += 1
+    append_rows(data_csv)
+    blink(0.3,0.5,10)
+
+if fs_writable(): #Run the readonly check before running main()
+    main()
+else:
+    blink(0.5,0.5,10)
