@@ -4,7 +4,7 @@ import board
 import digitalio
 import busio
 from adafruit_lsm6ds.lsm6ds3trc import LSM6DS3TRC
-from adafruit_lsm6ds import AccelRange, Rate
+from adafruit_lsm6ds import AccelRange, Rate, GyroRange
 
 
 #CONSTANTS -- Edit here to change parameters
@@ -61,6 +61,9 @@ def setup():
     imu_sens = LSM6DS3TRC(bus) #Create an imu object that reads from the bus
     imu_sens.accelerometer_range = AccelRange.RANGE_16G #Set range
     imu_sens.accelerometer_data_rate = Rate.RATE_416_HZ #set read rate
+    imu_sens.gyro_data_rate = Rate.RATE_416_HZ
+    imu_sens.gyro_range = GyroRange.RANGE_1000
+    
     return imu_sens, i_ts
 
 
@@ -70,7 +73,7 @@ def get_sample(imu_sens, i_ts):
     mag = ((x ** 2) + (y ** 2) + (z ** 2)) ** (1/2) #sqrt of x^2y^2z^2 gives us an acceleration magnitude
     c_ts = time.monotonic_ns() #c_ts = current timestamp of the nth sample
     timestamp = (c_ts // 1000000) - i_ts #subtract the (i_ts = initial timestamp) 
-    return mag, timestamp
+    return x, y, z, mag, timestamp
 
 def append_rows(data):
     with open('data.csv', 'a') as f:
@@ -80,20 +83,20 @@ def main():
     imu_sens, i_ts = setup()
     time.sleep(1)
     with open('data.csv', 'w') as f:
-        f.write('magnitude,timestamp,airborne\n')
+        f.write('x,y,z,magnitude,timestamp,airborne\n')
     window = []
     #FLAGS
     airborne = False
     count = 0
     data_csv = []
     while count < SAMPLE_SIZE: #Our sample size is the loop end state
-        mag, timestamp = get_sample(imu_sens, i_ts) #Get a mag reading
+        x, y, z, mag, timestamp = get_sample(imu_sens, i_ts) #Get a mag reading
         window.append(mag) #track the last measurement
         if len(window) > WINDOW_SIZE: #Track a window
             del window[0] #Drop the oldest
         airborne = max(window) < AIR_THRESH #The comparison lets us assign bool val in one line
         set_color(leds, 'blue') if airborne else set_color(leds, 'off') #LED is active low so behaves opposite to airborne flag
-        data_csv.append(f'{mag},{timestamp},{int(airborne)}\n') #Add each datapoint to the temp list
+        data_csv.append(f'{x},{y},{z},{mag},{timestamp},{int(airborne)}\n') #Add each datapoint to the temp list
         if len(data_csv) >= BATCH_SIZE: #once every 100 measures write to csv
             append_rows(data_csv)
             data_csv.clear()
