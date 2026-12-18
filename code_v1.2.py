@@ -92,8 +92,14 @@ def init_log():
     gc.collect()
     return log
 
+def testing_calibration(imu_sens):
+    imu_sens.reset()
+    
+
 def main():
     imu_sens, i_ts = setup() #Create imu objects using the setup function. i_ts is the setup timestamp
+    testing_calibration(imu_sens)
+    #imu_sens, i_ts = setup()
     log = init_log()
     time.sleep(1)
     window = []
