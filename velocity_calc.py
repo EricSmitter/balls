@@ -6,7 +6,7 @@ g_data = np.loadtxt('data/data_09_scripting.csv', delimiter = ',', skiprows=1, u
 ts_ms = np.loadtxt('data/data_09_scripting.csv', delimiter = ',', skiprows=1, usecols=(6))
 r_m = np.array([0.0292, 0.00495, 0.0074])
 
-X_BIAS = float(0.26)
+X_BIAS = float(-0.26)
 Y_BIAS = float(-0.08)
 Z_BIAS = float(0.30)
 X_SCALE = float(1.01)
@@ -44,12 +44,12 @@ def calc_at(r_m, g_k, g_k0, t_k, t_k0):
     return at
 
 def calc_uk(uk_0,g_k,t_k,t_k0, f_calk):
-    az = f_calk[2]
+    mag = np.linalg.norm(f_calk)
     spin = np.linalg.norm(g_k)
-    if (az in range(9.7,9.9)) and (spin < 1):
-        uk_0 = np.array(0,0,1)
+    if (9.7 < mag < 9.9) and (spin < 1):
+        uk_0 = np.array([0,0,1])
     dt = t_k - t_k0
-    uk = uk_0 - np.cross(g_k,uk_0) * dt
+    uk = uk_0 - np.cross(g_k,uk_0) * (dt / 1000)
     return uk
     
     
