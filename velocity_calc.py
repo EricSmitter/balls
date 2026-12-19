@@ -43,14 +43,21 @@ def calc_at(r_m, g_k, g_k0, t_k, t_k0):
     at = np.cross(alpha, r_m)
     return at
 
-def calc_uk(u_0,g_k,t_k,t_k0):
-    pass
+def calc_uk(uk_0,g_k,t_k,t_k0, f_calk):
+    az = f_calk[2]
+    spin = np.linalg.norm(g_k)
+    if (az in range(9.7,9.9)) and (spin < 1):
+        uk_0 = np.array(0,0,1)
+    dt = t_k - t_k0
+    uk = uk_0 - np.cross(g_k,uk_0) * dt
+    return uk
     
     
 f_cal = calibrate(a_data[K])
 a_c = calc_ac(g_data[K],r_m)
 a_t = calc_at(r_m, g_data[K], g_data[K-1], ts_ms[K], ts_ms[K-1])
 f_corr = f_cal - a_c - a_t
+uk = calc_uk
 
 
 print(f'Raw Gyro: {RAW_G}')
@@ -59,3 +66,4 @@ print(f'f_cal: {f_cal}')
 print(f'Ac: {a_c}')
 print(f'At: {a_t}')
 print(f'f_corr: {f_corr}')
+
