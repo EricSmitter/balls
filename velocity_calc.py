@@ -1,31 +1,61 @@
 import math
 import numpy as np
-import random
-import csv
 
-a_data = np.loadtxt('data/data_08_throw.csv', delimiter=",", skiprows=1, usecols=(0,1,2))
-g_data = np.loadtxt('data/data_08_throw.csv', delimiter = ',', skiprows=1, usecols=(0,1,2))      
+a_data = np.loadtxt('data/data_09_scripting.csv', delimiter=",", skiprows=1, usecols=(0,1,2))
+g_data = np.loadtxt('data/data_09_scripting.csv', delimiter = ',', skiprows=1, usecols=(3,4,5))
+ts_ms = np.loadtxt('data/data_09_scripting.csv', delimiter = ',', skiprows=1, usecols=(6))
+r_m = np.array([0.0292, 0.00495, 0.0074])
+
+X_BIAS = float(0.26)
+Y_BIAS = float(-0.08)
+Z_BIAS = float(0.30)
+X_SCALE = float(1.01)
+Y_SCALE = float(1.01)
+Z_SCALE = float(1.00)
+
+K = 432
+RAW_A = a_data[K]
+RAW_G = g_data[K]
 
 
-def calibrate(a_vec):
-    ax, ay, az = a_vec
-    bx, by, bz = -0.26, -0.08, 0.30
-    sx, sy, sz = 1.01, 1.01, 1.00
-    f_cal = ()
-    f_cal.append((ax - bx) / sx)
-    f_cal.append((ay - by) / sy)
-    f_cal.append((az - bz) / sz)
-    f_cal = np.array(f_cal)
+
+def calibrate(a_k):
+    f_cal = a_k
+    f_cal[0] = (RAW_A[0] - X_BIAS) / X_SCALE
+    f_cal[1] = (RAW_A[1] - Y_BIAS) / Y_SCALE
+    f_cal[2] = (RAW_A[2] - Z_BIAS) / Z_SCALE
     return f_cal
 
-def a_correction(f_cal, g_vec, delt_g, r_vec, dt):
-    g_vec = np.array(g_vec)
-    r_vec = np.array(r_vec)
-    delt_g = np.array(delt_g)
-    centripetal = np.cross(g_vec, (np.cross(g_vec, r_vec)))
-    tangential = (1/dt) * delt_g
-    f_corr = f_cal - centripetal - tangential
-    return f_corr
+def calc_ac(g_k, r_m):
+    a_c = np.cross(g_k,np.cross(g_k,r_m))
+    return a_c
+
+def calc_alpha(g_k, g_k0, t_k, t_k0):
+    dt = (t_k / 1000) - (t_k0 / 1000) #timestamps are in ms, convert to s
+    dg_k = g_k - g_k0
+    alpha = (1/dt) * dg_k
+    return alpha
+    
+    
+
+def calc_at(r_m, g_k, g_k0, t_k, t_k0):
+    alpha = calc_alpha(g_k, g_k0, t_k, t_k0)
+    at = np.cross(alpha, r_m)
+    return at
+
+def calc_uk(u_0,g_k,t_k,t_k0):
+    pass
+    
+    
+f_cal = calibrate(a_data[K])
+a_c = calc_ac(g_data[K],r_m)
+a_t = calc_at(r_m, g_data[K], g_data[K-1], ts_ms[K], ts_ms[K-1])
+f_corr = f_cal - a_c - a_t
 
 
-calibrate(a_data)
+print(f'Raw Gyro: {RAW_G}')
+print(f'Raw Acc: {RAW_A}')
+print(f'f_cal: {f_cal}')
+print(f'Ac: {a_c}')
+print(f'At: {a_t}')
+print(f'f_corr: {f_corr}')
